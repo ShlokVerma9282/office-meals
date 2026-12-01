@@ -89,7 +89,10 @@ table.menu .tot{font-weight:600}
 .x{display:inline-flex;gap:4px;align-items:center;font-size:12px;background:var(--chip);border-radius:999px;padding:2px 4px 2px 9px}
 .x button{border:0;background:transparent;color:var(--muted);font-size:14px;line-height:1;padding:0 4px}
 .edit{display:flex;flex-direction:column;gap:6px;background:var(--chip);border-radius:10px;padding:10px}
-.erow{display:grid;grid-template-columns:minmax(0,1fr) 60px 74px 28px;gap:6px}
+.erow{display:grid;grid-template-columns:minmax(0,1fr) 58px 70px 54px 28px;gap:6px;align-items:center}
+.erow .etot{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;font-size:13px}
+.ehead{display:grid;grid-template-columns:minmax(0,1fr) 58px 70px 54px 28px;gap:6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.ehead span:nth-child(4){text-align:right}
 .erow input{border:1px solid var(--line);border-radius:7px;padding:5px 7px;background:var(--panel);min-width:0}
 .erow button{border:0;background:transparent;color:var(--danger);font-size:16px}
 .order{font-size:12.5px;color:var(--muted)}
@@ -99,9 +102,20 @@ table.menu .tot{font-weight:600}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px}
 @media (prefers-reduced-motion:no-preference){.eatbtn,.btn{transition:background .15s,border-color .15s}}
 .join{background:var(--leaf-soft);border:1px solid var(--leaf);border-radius:12px;padding:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.join input,.pinbox input,#myname{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--panel);min-width:0}
-.pinbox{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
-.pinbox input{width:110px}
+.join input,#myname{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--panel);min-width:0}
+.week{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.wtwrap{overflow-x:auto}
+table.wt{width:100%;border-collapse:collapse;min-width:520px}
+table.wt th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);text-align:left;font-weight:600;padding:0 10px 6px 0}
+table.wt th.b{color:var(--haldi)} table.wt th.l{color:var(--leaf)}
+table.wt td{border-top:1px solid var(--line);padding:7px 10px 7px 0;vertical-align:top}
+table.wt td.dn{font-weight:600;white-space:nowrap;width:110px}
+table.wt td.dn span{display:block;font-weight:400;color:var(--muted);font-size:12px}
+table.wt tr.today td{background:var(--leaf-soft)}
+table.wt tr.today td:first-child{border-radius:8px 0 0 8px;padding-left:8px}
+table.wt ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
+table.wt .q{color:var(--muted)}
+table.wt .none{color:var(--muted)}
 .err{color:var(--danger);font-size:12px}
 #myname{width:160px}
 </style>
@@ -111,7 +125,7 @@ table.menu .tot{font-weight:600}
 <div class="wrap">
   <header>
     <h1>Office Breakfast &amp; Lunch</h1>
-    <p class="lede">The weekly menu for breakfast and lunch. Tap "I'm eating" on the meals you'll have and add anything you need apart from the menu. Each meal shows the head count and how much of each item to order.</p>
+    <p class="lede">The weekly menu for breakfast and lunch. Tap "I'm eating" on the meals you'll have and add anything you need apart from the menu. Each meal shows the head count and how much of each item to order. Anyone can add or change menu items.</p>
   </header>
 
   <form class="join" id="join" hidden>
@@ -128,9 +142,7 @@ table.menu .tot{font-weight:600}
       <button class="btn ghost" id="thisw">This week</button>
     </div>
     <div class="grp">
-      <button class="btn" id="editbtn" hidden>Edit this week's menu</button>
-      <span class="pinbox" id="pinbox" hidden><input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Admin PIN" aria-label="Admin PIN"><button class="btn primary" id="pinok">Unlock</button><span class="err" id="pinerr" role="alert"></span></span>
-      <button class="btn" id="copylast" hidden>Copy last week's menu</button>
+      <button class="btn" id="copylast">Copy last week's menu</button>
       <span class="status" id="status">Loading…</span>
     </div>
   </section>
@@ -141,6 +153,11 @@ table.menu .tot{font-weight:600}
     <label for="defB"><input type="checkbox" id="defB"> Breakfast</label>
     <label for="defL"><input type="checkbox" id="defL"> Lunch</label>
     <div class="pref"><label for="usual" class="lbl">My usual preference</label><input id="usual" maxlength="200" placeholder="e.g. Jain food, no egg, less spicy"></div>
+  </section>
+
+  <section class="week" aria-label="This week's menu">
+    <h2>Week menu</h2>
+    <div class="wtwrap"><table class="wt" id="wt"></table></div>
   </section>
 
   <div class="days" id="days"></div>
@@ -187,10 +204,22 @@ function saveMine(){
   if(!API){status("Saved in this browser");return;}
   status("Saving…");queue("me",()=>api("PUT","/api/person",{id:S.me,doc}));
 }
+const touched={};
+function touch(wk,day,slot){(touched[wk]=touched[wk]||new Set()).add(day+"/"+slot);}
+async function putMenu(wk,tries){
+  const cur=S.menus[wk]||{days:{}};
+  try{const r=await api("PUT","/api/menu",{wk,menu:{days:cur.days},rev:cur.rev||0});cur.rev=r.rev;touched[wk]=new Set();}
+  catch(e){
+    if(e.status!==409||tries>2||!e.data||!e.data.menu)throw e;
+    // someone else saved first: take their menu, put back only the meals I changed, then retry
+    const theirs=e.data.menu,mine=S.menus[wk]||{days:{}};theirs.days=theirs.days||{};
+    for(const k of touched[wk]||[]){const [d,s]=k.split("/");(theirs.days[d]=theirs.days[d]||{})[s]=((mine.days||{})[d]||{})[s]||[];}
+    S.menus[wk]=theirs;render();return putMenu(wk,tries+1);
+  }
+}
 function saveMenu(wk){
-  const m=JSON.parse(JSON.stringify(S.menus[wk]||{days:{}}));
   if(!API){try{localStorage.setItem("mealsMenus",JSON.stringify(S.menus));}catch(e){}status("Saved in this browser");return;}
-  status("Saving…");queue("menu"+wk,()=>api("PUT","/api/menu",{wk,menu:m},pin()).catch(e=>{if(e.status===401){lockMenu("PIN no longer works. Enter it again.");}throw e;}));
+  status("Saving…");queue("menu"+wk,()=>putMenu(wk,0));
 }
 
 // ---------- names ----------
@@ -221,19 +250,17 @@ function orderText(day,label){
 const fmtQ=n=>Number.isInteger(n)?String(n):n.toFixed(1);
 
 // ---------- render ----------
-function render(){
-  if(document.activeElement&&document.activeElement.closest&&document.activeElement.closest(".edit,.mine,.me,.join,.pinbox")){pendingRender=true;return;}
+function render(force){
+  if(!force&&document.activeElement&&document.activeElement.closest&&document.activeElement.closest(".edit,.mine,.me,.join")){pendingRender=true;return;}
   pendingRender=false;
   const start=new Date(S.wk+"T00:00"),thisWk=ymd(monday(new Date()));
   $("wklabel").textContent=(S.wk===thisWk?"This week · ":"Week of ")+fmt(start)+" – "+fmt(addDays(start,5));
   $("thisw").hidden=S.wk===thisWk;
-  $("editbtn").hidden=!S.canEdit;$("copylast").hidden=!S.canEdit||!S.editing;
-  $("editbtn").textContent=S.editing?"Done editing":"Edit this week's menu";
   if(document.activeElement!==$("myname"))$("myname").value=S.myName||"";
-  $("editbtn").hidden=!S.canEdit||!$("pinbox").hidden;
   const me=myDoc();$("defB").checked=!!me.def.breakfast;$("defL").checked=!!me.def.lunch;
   if(document.activeElement!==$("usual"))$("usual").value=me.usual||"";
   const today=ymd(new Date()),box=$("days");box.replaceChildren();
+  renderWeek(start,today);
   DAYS.forEach(([day,dname],i)=>{
     const date=addDays(start,i),card=el("article","day"+(ymd(date)===today?" today":""));
     const head=el("div","dhead"),dl=el("div","d");dl.append(el("h2",null,dname),el("span","date",fmt(date)));
@@ -258,14 +285,8 @@ function renderSlot(day,slot,sl){
   b.addEventListener("click",()=>{myEntry(day,slot).eat=!iEat;saveMine();render();});
   const l=el("div");l.style.cssText="display:flex;gap:10px;align-items:center";l.append(c,b);head.append(h,l);box.append(head);
 
-  // menu
-  if(S.editing&&S.canEdit)box.append(renderEditor(day,slot));
-  else if(!d.menu.length)box.append(el("p","empty","No menu yet for this meal."));
-  else{const t=el("table","menu"),hr=el("tr");
-    hr.append(el("th",null,"Item"),el("th","n","Per person"),el("th","n","Total"));t.append(hr);
-    for(const m of d.menu){const tr=el("tr"),u=m.unit?" "+m.unit:"";
-      tr.append(el("td",null,m.name),el("td","n",fmtQ(+m.qty||0)+u),el("td","n tot",fmtQ((+m.qty||0)*d.eaters.length)+u));t.append(tr);}
-    box.append(t);}
+  // menu: always editable by everyone
+  box.append(renderEditor(day,slot,d.eaters.length));
 
   // who
   if(d.eaters.length){const n=el("div","names");for(const u of d.eaters)n.append(el("span","pill"+(u===S.me?" me":""),who(u)));box.append(n);}
@@ -296,21 +317,38 @@ function renderSlot(day,slot,sl){
     line.append(note);mine.append(line);box.append(mine);}
   return box;
 }
-function renderEditor(day,slot){
-  const w=(S.menus[S.wk]=S.menus[S.wk]||{days:{}}),dd=(w.days[day]=w.days[day]||{}),list=(dd[slot]=dd[slot]||[]);
-  const ed=el("div","edit");ed.append(el("span","lbl","Menu: item · per person · unit"));
+function renderWeek(start,today){
+  const t=$("wt");t.replaceChildren();
+  const hr=el("tr");hr.append(el("th",null,"Day"),el("th","b","Breakfast"),el("th","l","Lunch"));t.append(hr);
+  const days=(S.menus[S.wk]||{}).days||{};
+  DAYS.forEach(([day,dname],i)=>{const date=addDays(start,i),tr=el("tr",ymd(date)===today?"today":"");
+    const dn=el("td","dn",dname);dn.append(el("span",null,fmt(date)));tr.append(dn);
+    for(const [slot] of SLOTS){const td=el("td"),items=((days[day]||{})[slot]||[]).filter(m=>(m.name||"").trim());
+      if(!items.length)td.append(el("span","none","—"));
+      else{const ul=el("ul");for(const m of items){const li=el("li",null,m.name);li.append(el("span","q"," · "+fmtQ(+m.qty||0)+(m.unit?" "+m.unit:"")));ul.append(li);}td.append(ul);}
+      tr.append(td);}
+    t.append(tr);});
+}
+function renderEditor(day,slot,eaters){
+  const w=(S.menus[S.wk]=S.menus[S.wk]||{days:{}});w.days=w.days||{};
+  const dd=(w.days[day]=w.days[day]||{}),list=(dd[slot]=dd[slot]||[]);
+  const ed=el("div","edit");
+  if(!list.length)ed.append(el("p","empty","No menu yet. Add the first item."));
+  else{const hd=el("div","ehead");hd.append(el("span",null,"Item"),el("span",null,"Each"),el("span",null,"Unit"),el("span",null,"Total"),el("span"));ed.append(hd);}
+  const changed=()=>{touch(S.wk,day,slot);saveMenu(S.wk);renderWeek(new Date(S.wk+"T00:00"),ymd(new Date()));};
   list.forEach((m,i)=>{const r=el("div","erow");
-    const n=el("input");n.value=m.name||"";n.placeholder="Item";n.id=`e-${day}-${slot}-${i}-n`;n.setAttribute("aria-label","Item name");
+    const n=el("input");n.value=m.name||"";n.placeholder="Item, e.g. Poha";n.maxLength=60;n.id=`e-${day}-${slot}-${i}-n`;n.setAttribute("aria-label","Item name");
     const q=el("input");q.type="number";q.min="0";q.step="0.5";q.value=m.qty??1;q.id=`e-${day}-${slot}-${i}-q`;q.setAttribute("aria-label","Quantity per person");
-    const u=el("input");u.value=m.unit||"";u.placeholder="plate";u.id=`e-${day}-${slot}-${i}-u`;u.setAttribute("aria-label","Unit");
-    const x=el("button",null,"×");x.setAttribute("aria-label","Remove item");
-    n.addEventListener("input",()=>{m.name=n.value.slice(0,60);saveMenu(S.wk);});
-    q.addEventListener("input",()=>{m.qty=Math.max(0,+q.value||0);saveMenu(S.wk);});
-    u.addEventListener("input",()=>{m.unit=u.value.slice(0,15);saveMenu(S.wk);});
-    for(const f of [n,q,u])f.addEventListener("blur",()=>{if(pendingRender)setTimeout(render,0);});
-    x.addEventListener("click",()=>{list.splice(i,1);saveMenu(S.wk);render();});
-    r.append(n,q,u,x);ed.append(r);});
-  const add=el("button","btn","+ Add item");add.addEventListener("click",()=>{list.push({name:"",qty:1,unit:""});render();const f=document.getElementById(`e-${day}-${slot}-${list.length-1}-n`);f&&f.focus();});
+    const u=el("input");u.value=m.unit||"";u.placeholder="plate";u.maxLength=15;u.id=`e-${day}-${slot}-${i}-u`;u.setAttribute("aria-label","Unit");
+    const tot=el("span","etot",fmtQ((+m.qty||0)*eaters));tot.setAttribute("aria-label","Total for everyone eating");
+    const x=el("button",null,"×");x.setAttribute("aria-label","Remove "+(m.name||"item"));
+    n.addEventListener("input",()=>{m.name=n.value.slice(0,60);changed();});
+    q.addEventListener("input",()=>{m.qty=Math.max(0,+q.value||0);tot.textContent=fmtQ(m.qty*eaters);changed();});
+    u.addEventListener("input",()=>{m.unit=u.value.slice(0,15);changed();});
+    for(const f of [n,q,u])f.addEventListener("blur",()=>{setTimeout(()=>{if(!document.activeElement||!document.activeElement.closest||!document.activeElement.closest(".edit,.mine,.me,.join"))render();},0);});
+    x.addEventListener("click",()=>{list.splice(i,1);changed();render(true);});
+    r.append(n,q,u,tot,x);ed.append(r);});
+  const add=el("button","btn","+ Add item");add.addEventListener("click",()=>{list.push({name:"",qty:1,unit:""});touch(S.wk,day,slot);render(true);const f=document.getElementById(`e-${day}-${slot}-${list.length-1}-n`);f&&f.focus();});
   ed.append(add);return ed;
 }
 async function copy(t){try{await navigator.clipboard.writeText(t);toast("Order copied");}catch(e){const a=el("textarea");a.value=t;document.body.append(a);a.select();try{document.execCommand("copy");toast("Order copied");}catch(_){toast("Copy not allowed here");}a.remove();}}
@@ -319,25 +357,15 @@ async function copy(t){try{await navigator.clipboard.writeText(t);toast("Order c
 $("prev").addEventListener("click",()=>{S.wk=ymd(addDays(new Date(S.wk+"T00:00"),-7));render();});
 $("next").addEventListener("click",()=>{S.wk=ymd(addDays(new Date(S.wk+"T00:00"),7));render();});
 $("thisw").addEventListener("click",()=>{S.wk=ymd(monday(new Date()));render();});
-$("editbtn").addEventListener("click",()=>{
-  if(S.editing){S.editing=false;render();return;}
-  if(!API||pin()){S.editing=true;render();return;}
-  $("pinbox").hidden=false;$("editbtn").hidden=true;$("pin").focus();});
-$("pinok").addEventListener("click",async()=>{
-  const p=$("pin").value.trim();if(!p)return;$("pinerr").textContent="";
-  try{await api("POST","/api/menu",{check:true},p);try{sessionStorage.setItem("mealsPin",p);}catch(e){}S.pinMem=p;
-    $("pin").value="";$("pinbox").hidden=true;$("pin").blur();S.editing=true;render();}
-  catch(e){$("pinerr").textContent=e.status===401?"Wrong PIN":"Couldn't check the PIN. Try again.";}});
-$("pin").addEventListener("keydown",e=>{if(e.key==="Enter")$("pinok").click();});
-function pin(){try{return S.pinMem||sessionStorage.getItem("mealsPin")||"";}catch(e){return S.pinMem||"";}}
-function lockMenu(msg){S.pinMem="";try{sessionStorage.removeItem("mealsPin");}catch(e){}S.editing=false;$("pinbox").hidden=false;$("pinerr").textContent=msg;render();}
 $("myname").addEventListener("input",e=>{S.myName=e.target.value.slice(0,40);try{localStorage.setItem("mealsName",S.myName);}catch(_){}saveMine();});
 $("myname").addEventListener("blur",()=>{if(pendingRender)setTimeout(render,0);});
 $("join").addEventListener("submit",e=>{e.preventDefault();const n=$("joinname").value.trim().slice(0,40);if(!n)return;
   S.myName=n;try{localStorage.setItem("mealsName",n);}catch(_){}$("join").hidden=true;$("joinname").blur();saveMine();render();});
 $("copylast").addEventListener("click",()=>{const prev=S.menus[ymd(addDays(new Date(S.wk+"T00:00"),-7))];
   if(!prev||!prev.days||!Object.keys(prev.days).length){toast("Last week has no menu");return;}
-  S.menus[S.wk]=JSON.parse(JSON.stringify(prev));saveMenu(S.wk);render();toast("Copied last week's menu");});
+  const rev=(S.menus[S.wk]||{}).rev||0;S.menus[S.wk]={days:JSON.parse(JSON.stringify(prev.days)),rev};
+  for(const [d] of DAYS)for(const [s] of SLOTS)touch(S.wk,d,s);
+  saveMenu(S.wk);render();toast("Copied last week's menu");});
 $("defB").addEventListener("change",e=>{myDoc().def.breakfast=e.target.checked;saveMine();render();});
 $("defL").addEventListener("change",e=>{myDoc().def.lunch=e.target.checked;saveMine();render();});
 $("usual").addEventListener("input",e=>{myDoc().usual=e.target.value.slice(0,200);saveMine();});
@@ -347,13 +375,12 @@ $("usual").addEventListener("blur",()=>{if(pendingRender)setTimeout(render,0);})
 let API=false;
 async function api(method,url,body,p){
   const r=await fetch(url,{method,headers:Object.assign({"content-type":"application/json"},p?{"x-admin-pin":p}:{}),body:body?JSON.stringify(body):undefined,cache:"no-store"});
-  if(!r.ok){const e=new Error("HTTP "+r.status);e.status=r.status;throw e;}
+  if(!r.ok){const e=new Error("HTTP "+r.status);e.status=r.status;try{e.data=await r.json();}catch(_){}throw e;}
   return r.status===204?null:r.json();
 }
 function newId(){try{return crypto.randomUUID();}catch(e){return "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g,()=>(Math.random()*16|0).toString(16));}}
 try{S.me=localStorage.getItem("mealsId")||"";if(!S.me){S.me=newId();localStorage.setItem("mealsId",S.me);}}catch(e){S.me=S.me||newId();}
 try{S.myName=localStorage.getItem("mealsName")||"";}catch(e){}
-S.canEdit=true;
 try{const m=JSON.parse(localStorage.getItem("mealsMine")||"null");if(m)S.people[S.me]=m;}catch(e){}
 try{S.menus=JSON.parse(localStorage.getItem("mealsMenus")||"{}")||{};}catch(e){}
 status("Saved in this browser");render();
